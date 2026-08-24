@@ -2,6 +2,9 @@
 using System.IO;
 using System.Text;
 
+//For create single exe file
+//dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
+
 // 1. Обязательно вставьте эти 2 строки в начале Main(), 
 // чтобы C# умел работать с кодировкой Windows-1251 (CP1251)
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -52,29 +55,56 @@ try
 
     Console.WriteLine($"Найдено всего .txt файлов: {txtFiles.Length}. Начинаем поиск...\n");
 
-    int movedCount = 0;
     StringComparison comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     var searchTexts = searchText.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                                  .Select(s => s.Trim())
                                  .ToArray();
 
+    int totalFiles = txtFiles.Length;
+    int processedCount = 0;
+    int movedCount = 0;
+
+    // Скрываем мигающий курсор для красоты
+    Console.CursorVisible = false;
+
     foreach (string filePath in txtFiles)
     {
-        if (FileContainsText(filePath, searchTexts, comparison))
+        processedCount++;
+
+        // Расчет процента
+        int percent = (int)((double)processedCount / totalFiles * 100);
+
+        // \r возвращает курсор в начало строки
+        Console.Write($"\r[Прогресс]: [{percent,3}%] ({processedCount}/{totalFiles}) | Перемещено: {movedCount}");
+
+        try
         {
-            string fileName = Path.GetFileName(filePath);
-            string destinationPath = Path.Combine(targetFolder, fileName);
+            if (FileContainsText(filePath, searchTexts, comparison))
+            {
+                string fileName = Path.GetFileName(filePath);
+                string destinationPath = Path.Combine(targetFolder, fileName);
 
-            // Перемещаем файл (с перезаписью, если файл уже есть в целевой папке)
-            File.Move(filePath, destinationPath, overwrite: true);
+                File.Move(filePath, destinationPath, overwrite: true);
+                movedCount++;
 
-            Console.WriteLine($"[Перемещен]: {fileName}");
-            movedCount++;
+                // Очищаем текущую строку статуса и выводим сообщение о перемещении
+                Console.Write("\r" + new string(' ', Console.WindowWidth - 1) + "\r");
+                Console.WriteLine($"[Перемещен]: {fileName}");
+            }
+        }
+        catch (Exception)
+        {
+            // Очищаем текущую строку статуса и выводим ошибку
+            Console.Write("\r" + new string(' ', Console.WindowWidth - 1) + "\r");
+            Console.WriteLine($"[Ошибка чтения]: {filePath}");
         }
     }
 
-    Console.WriteLine($"\nГотово! Перемещено файлов: {movedCount} из {txtFiles.Length}");
+    // Возвращаем курсор обратно по завершении
+    Console.CursorVisible = true;
+    Console.WriteLine($"\n\nГотово! Обработано файлов: {processedCount}, Перемещено: {movedCount}");
+    Console.ReadKey();
 }
 catch (Exception ex)
 {
