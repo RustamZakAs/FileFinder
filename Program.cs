@@ -1,0 +1,116 @@
+﻿using System;
+using System.IO;
+using System.Text;
+
+// 1. Обязательно вставьте эти 2 строки в начале Main(), 
+// чтобы C# умел работать с кодировкой Windows-1251 (CP1251)
+Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+Console.OutputEncoding = Encoding.UTF8;
+
+// Выбираем кодировку файла. 
+// Если ваши файлы созданы в старых программах Windows — используйте Encoding.GetEncoding(1251).
+// Если файлы современнее — Encoding.UTF8.
+Encoding fileEncoding = Encoding.GetEncoding(1251);
+
+// 1. Укажите ваши пути и искомый текст
+string sourceFolder = @"C:\Path\To\SourceFolder";  // Где искать
+string targetFolder = @"C:\Path\To\TargetFolder";  // Куда перемещать
+string searchText = "ВашИскомыйТекст";             // Что искать
+
+// Опции поиска
+bool ignoreCase = true; // Игнорировать регистр (true/false)
+
+Console.WriteLine("Программа для поиска и перемещения .txt файлов по содержимому.");
+
+do
+{
+    Console.WriteLine("Введите путь к исходной папке:");
+    sourceFolder = Console.ReadLine(); // Ждем нажатия Enter перед началом
+} while (sourceFolder == null || sourceFolder.Length <= 3);
+do
+{
+    Console.WriteLine("Введите путь к целевой папке:");
+    targetFolder = Console.ReadLine();
+} while (targetFolder == null || targetFolder.Length <= 3);
+do
+{
+    Console.WriteLine("Введите текст для поиска, через запятую ',':");
+    searchText = Console.ReadLine();
+} while (searchText == null || searchText.Length <= 0);
+
+try
+{
+    // Проверяем наличие целевой папки, если нет — создаем
+    if (!Directory.Exists(targetFolder))
+    {
+        Console.WriteLine($"Целевая папка не существует. Создаем: {targetFolder}");
+        Directory.CreateDirectory(targetFolder);
+    }
+
+    // Получаем все .txt файлы в папке
+    string[] txtFiles = Directory.GetFiles(sourceFolder, "*.*", SearchOption.TopDirectoryOnly);
+
+    Console.WriteLine($"Найдено всего .txt файлов: {txtFiles.Length}. Начинаем поиск...\n");
+
+    int movedCount = 0;
+    StringComparison comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    var searchTexts = searchText.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                                 .Select(s => s.Trim())
+                                 .ToArray();
+
+    foreach (string filePath in txtFiles)
+    {
+        if (FileContainsText(filePath, searchTexts, comparison))
+        {
+            string fileName = Path.GetFileName(filePath);
+            string destinationPath = Path.Combine(targetFolder, fileName);
+
+            // Перемещаем файл (с перезаписью, если файл уже есть в целевой папке)
+            File.Move(filePath, destinationPath, overwrite: true);
+
+            Console.WriteLine($"[Перемещен]: {fileName}");
+            movedCount++;
+        }
+    }
+
+    Console.WriteLine($"\nГотово! Перемещено файлов: {movedCount} из {txtFiles.Length}");
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"Произошла ошибка: {ex.Message}");
+}
+
+// Эффективная функция проверки наличия текста в файле
+//static bool FileContainsText(string filePath, string textToFind, StringComparison comparison)
+//{
+//    // ReadLines читает файл лениво (построчно), не загружая 3000 файлов целиком в RAM
+//    foreach (string line in File.ReadLines(filePath))
+//    {
+//        if (line.Contains(textToFind, comparison))
+//        {
+//            return true; // Нашли совпадение — дальше файл не читаем
+//        }
+//    }
+//    return false;
+//}
+
+static bool FileContainsText(string filePath, string[] wordsToFind, StringComparison comparison)
+{
+    // Создаем копию слов для отслеживания найденных
+    var remainingWords = new HashSet<string>(wordsToFind);
+
+    foreach (string line in File.ReadLines(filePath))
+    {
+        // Проверяем оставшиеся ненайденные слова
+        remainingWords.RemoveWhere(word => line.Contains(word, comparison));
+
+        // Если все слова найдены — досрочно выходим
+        if (remainingWords.Count == 0)
+        {
+            return true;
+        }
+    }
+
+    return false; // Завершили чтение файла, но нашли не все слова
+}
